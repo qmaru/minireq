@@ -514,7 +514,7 @@ func (h *HttpClient) doWithRetry(client *http.Client, request *http.Request, ret
 			return nil, err
 		}
 		if attempt > 0 {
-			delay := nonNegativeDelay(retryDelay(attempt))
+			delay := retryDelayForResponse(resp, retryDelay, attempt)
 			if onRetry != nil {
 				status := 0
 				if resp != nil {

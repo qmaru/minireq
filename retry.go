@@ -4,6 +4,8 @@ import (
 	"errors"
 	"math/rand"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -148,6 +150,42 @@ func RetryNoDelay() RetryDelay {
 	return func(attempt int) time.Duration {
 		return 0
 	}
+}
+
+func retryDelayForResponse(resp *http.Response, fallback RetryDelay, attempt int) time.Duration {
+	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+		if delay, ok := parseRetryAfterDelay(resp.Header.Get("Retry-After")); ok {
+			return nonNegativeDelay(delay)
+		}
+	}
+	if fallback == nil {
+		return 0
+	}
+	return nonNegativeDelay(fallback(attempt))
+}
+
+func parseRetryAfterDelay(value string) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds < 0 {
+			return 0, false
+		}
+		return time.Duration(seconds) * time.Second, true
+	}
+
+	if when, err := http.ParseTime(value); err == nil {
+		delay := time.Until(when)
+		if delay < 0 {
+			return 0, true
+		}
+		return delay, true
+	}
+
+	return 0, false
 }
 
 func RetryPolicyWithStatusCode(statusCode int) RetryPolicy {
