@@ -3,6 +3,7 @@ package minireq
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -49,13 +50,26 @@ func NewSSEReader(r io.ReadCloser) *SSEReader {
 }
 
 // ReadEvent reads the next SSE event
-func (r *SSEReader) ReadEvent() (*SSEEvent, error) {
+func (r *SSEReader) ReadEvent(ctx context.Context) (*SSEEvent, error) {
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = r.Close()
+		case <-done:
+		}
+	}()
+	defer close(done)
+
 	event := &SSEEvent{}
 	var dataLines []string
 
 	for {
 		line, err := r.reader.ReadBytes('\n')
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if err == io.EOF && len(line) == 0 {
 				return nil, io.EOF
 			}
@@ -82,15 +96,15 @@ func (r *SSEReader) ReadEvent() (*SSEEvent, error) {
 		}
 
 		// Parse field
-		colonIdx := bytes.IndexByte(line, ':')
+		before, after, ok := bytes.Cut(line, []byte{':'})
 		var field, value string
 
-		if colonIdx == -1 {
+		if !ok {
 			field = string(line)
 			value = ""
 		} else {
-			field = string(line[:colonIdx])
-			value = string(bytes.TrimPrefix(line[colonIdx+1:], []byte{' '}))
+			field = string(before)
+			value = string(bytes.TrimPrefix(after, []byte{' '}))
 		}
 
 		switch field {
@@ -117,23 +131,37 @@ func (r *SSEReader) Close() error {
 }
 
 // Events returns a channel that yields SSE events
-func (r *SSEReader) Events() <-chan SSEEvent {
+func (r *SSEReader) Events(ctx context.Context) <-chan SSEEvent {
 	ch := make(chan SSEEvent)
 	go func() {
 		defer close(ch)
 		for {
-			event, err := r.ReadEvent()
+			event, err := r.ReadEvent(ctx)
 			if err != nil {
 				return
 			}
-			ch <- *event
+			select {
+			case <-ctx.Done():
+				return
+			case ch <- *event:
+			}
 		}
 	}()
 	return ch
 }
 
 // ReadEvent reads the next NDJSON event (one JSON object per line)
-func (r *NDJSONReader) ReadEvent() (*NDJSONEvent, error) {
+func (r *NDJSONReader) ReadEvent(ctx context.Context) (*NDJSONEvent, error) {
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = r.Close()
+		case <-done:
+		}
+	}()
+	defer close(done)
+
 	for r.scanner.Scan() {
 		line := bytes.TrimSpace(r.scanner.Bytes())
 		// skip empty lines
@@ -156,7 +184,14 @@ func (r *NDJSONReader) ReadEvent() (*NDJSONEvent, error) {
 	}
 
 	if err := r.scanner.Err(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		return nil, err
+	}
+
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	return nil, io.EOF
 }
@@ -170,16 +205,20 @@ func (r *NDJSONReader) Close() error {
 }
 
 // Events returns a channel that yields NDJSON events
-func (r *NDJSONReader) Events() <-chan NDJSONEvent {
+func (r *NDJSONReader) Events(ctx context.Context) <-chan NDJSONEvent {
 	ch := make(chan NDJSONEvent)
 	go func() {
 		defer close(ch)
 		for {
-			event, err := r.ReadEvent()
+			event, err := r.ReadEvent(ctx)
 			if err != nil {
 				return
 			}
-			ch <- *event
+			select {
+			case <-ctx.Done():
+				return
+			case ch <- *event:
+			}
 		}
 	}()
 	return ch

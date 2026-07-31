@@ -702,7 +702,11 @@ func TestSSE(t *testing.T) {
 	}
 
 	eventCount := 0
-	err = res.StreamSSE(func(event SSEEvent) error {
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*(time.Duration(2)))
+	defer cancel()
+
+	err = res.StreamSSE(ctx, func(event SSEEvent) error {
 		fmt.Printf("Event: %s, Data: %s\n", event.Event, event.Data)
 		eventCount++
 		return nil

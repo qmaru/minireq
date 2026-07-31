@@ -3,6 +3,7 @@ package minireq
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -165,7 +166,7 @@ func (res *MiniResponse) ReadStreamAuto() (*SSEReader, *NDJSONReader, error) {
 	return reader, nil, err
 }
 
-func (res *MiniResponse) StreamSSE(callback func(event SSEEvent) error) error {
+func (res *MiniResponse) StreamSSE(ctx context.Context, callback func(event SSEEvent) error) error {
 	reader, err := res.ReadSSE()
 	if err != nil {
 		return err
@@ -173,7 +174,7 @@ func (res *MiniResponse) StreamSSE(callback func(event SSEEvent) error) error {
 	defer reader.Close()
 
 	for {
-		event, err := reader.ReadEvent()
+		event, err := reader.ReadEvent(ctx)
 		if err != nil {
 			if err == io.EOF {
 				return nil
@@ -188,7 +189,7 @@ func (res *MiniResponse) StreamSSE(callback func(event SSEEvent) error) error {
 }
 
 // StreamNDJSON iterates over NDJSON events and calls the callback for each one
-func (res *MiniResponse) StreamNDJSON(callback func(event NDJSONEvent) error) error {
+func (res *MiniResponse) StreamNDJSON(ctx context.Context, callback func(event NDJSONEvent) error) error {
 	reader, err := res.ReadNDJSON()
 	if err != nil {
 		return err
@@ -196,7 +197,7 @@ func (res *MiniResponse) StreamNDJSON(callback func(event NDJSONEvent) error) er
 	defer reader.Close()
 
 	for {
-		event, err := reader.ReadEvent()
+		event, err := reader.ReadEvent(ctx)
 		if err != nil {
 			if err == io.EOF {
 				return nil
@@ -211,7 +212,7 @@ func (res *MiniResponse) StreamNDJSON(callback func(event NDJSONEvent) error) er
 }
 
 // StreamNDJSONUnmarshal iterates over NDJSON events, unmarshals each into a new instance of the given type, and calls callback
-func StreamNDJSONUnmarshal[T any](res *MiniResponse, callback func(item T) error) error {
+func StreamNDJSONUnmarshal[T any](ctx context.Context, res *MiniResponse, callback func(item T) error) error {
 	reader, err := res.ReadNDJSON()
 	if err != nil {
 		return err
@@ -219,7 +220,7 @@ func StreamNDJSONUnmarshal[T any](res *MiniResponse, callback func(item T) error
 	defer reader.Close()
 
 	for {
-		event, err := reader.ReadEvent()
+		event, err := reader.ReadEvent(ctx)
 		if err != nil {
 			if err == io.EOF {
 				return nil
