@@ -19,6 +19,12 @@ type MiniResponse struct {
 	rawDataOnce sync.Once
 }
 
+func Decode[T any](res *MiniResponse) (T, error) {
+	var v T
+	err := res.DecodeJSON(&v)
+	return v, err
+}
+
 // Close Close response body
 func (res *MiniResponse) Close() error {
 	if res.Response == nil || res.Response.Body == nil {
