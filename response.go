@@ -20,12 +20,6 @@ type MiniResponse struct {
 	rawDataOnce sync.Once
 }
 
-func Decode[T any](res *MiniResponse) (T, error) {
-	var v T
-	err := res.DecodeJSON(&v)
-	return v, err
-}
-
 // Close Close response body
 func (res *MiniResponse) Close() error {
 	if res.Response == nil || res.Response.Body == nil {
@@ -63,39 +57,34 @@ func (res *MiniResponse) RawData() ([]byte, error) {
 	return res.bodyCache, res.bodyErr
 }
 
+// RawJSONAs decodes the response JSON into T.
+func (res *MiniResponse) RawJSONAs[T any]() (T, error) {
+	var v T
+	rawData, err := res.RawData()
+	if err != nil {
+		return v, err
+	}
+	return v, res.jsonCodec.Unmarshal(rawData, &v)
+}
+
 // RawJSON JSON data
 func (res *MiniResponse) RawJSON() (any, error) {
-	var jsonData any
-
-	err := res.DecodeJSON(&jsonData)
-	if err != nil {
-		return nil, err
-	}
-
-	return jsonData, nil
+	return res.RawJSONAs[any]()
 }
 
-// DecodeJSON decode json
-func (res *MiniResponse) DecodeJSON(v any) error {
+// RawNumJSONAs decodes the response JSON into T while preserving numbers as json.Number.
+func (res *MiniResponse) RawNumJSONAs[T any]() (T, error) {
+	var v T
 	rawData, err := res.RawData()
 	if err != nil {
-		return err
+		return v, err
 	}
-	return res.jsonCodec.Unmarshal(rawData, v)
+	return v, res.jsonCodec.UnmarshalNumber(rawData, &v)
 }
 
-// RawNumJSON JSON data with real number
+// RawNumJSON decodes the response JSON while preserving numbers as json.Number.
 func (res *MiniResponse) RawNumJSON() (any, error) {
-	var jsonData any
-	rawData, err := res.RawData()
-	if err != nil {
-		return nil, err
-	}
-	err = res.jsonCodec.UnmarshalNumber(rawData, &jsonData)
-	if err != nil {
-		return nil, err
-	}
-	return jsonData, nil
+	return res.RawNumJSONAs[any]()
 }
 
 func (res *MiniResponse) ReadStream() (io.ReadCloser, error) {
@@ -211,8 +200,8 @@ func (res *MiniResponse) StreamNDJSON(ctx context.Context, callback func(event N
 	}
 }
 
-// StreamNDJSONUnmarshal iterates over NDJSON events, unmarshals each into a new instance of the given type, and calls callback
-func StreamNDJSONUnmarshal[T any](ctx context.Context, res *MiniResponse, callback func(item T) error) error {
+// StreamNDJSONAs iterates over NDJSON events, unmarshals each into a new instance of T, and calls callback.
+func (res *MiniResponse) StreamNDJSONAs[T any](ctx context.Context, callback func(item T) error) error {
 	reader, err := res.ReadNDJSON()
 	if err != nil {
 		return err

@@ -23,6 +23,13 @@ type NDJSONEvent struct {
 	codec JSONCodec
 }
 
+// Decode decodes the event JSON into T.
+func (e *NDJSONEvent) Decode[T any]() (T, error) {
+	var v T
+	err := e.codec.Unmarshal(e.Data, &v)
+	return v, err
+}
+
 // Unmarshal parses the JSON data into the given value
 func (e *NDJSONEvent) Unmarshal(v any) error {
 	return e.codec.Unmarshal(e.Data, v)
