@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/textproto"
 	URL "net/url"
 	"regexp"
 	"strings"
@@ -126,6 +127,19 @@ func (h *HttpClient) loadLimiter() RateLimiter {
 	return nil
 }
 
+// createFormFile is like multipart.Writer.CreateFormFile, but honors ContentTyper.
+func createFormFile(w *multipart.Writer, field string, file File) (io.Writer, error) {
+	contentType := "application/octet-stream"
+	if ct, ok := file.(ContentTyper); ok && ct.ContentType() != "" {
+		contentType = ct.ContentType()
+	}
+
+	h := make(textproto.MIMEHeader)
+	h.Set("Content-Disposition", fmt.Sprintf("form-data; name=%q; filename=%q", field, file.Name()))
+	h.Set("Content-Type", contentType)
+	return w.CreatePart(h)
+}
+
 func buildMultipartBuffered(req *http.Request, f *FormData) error {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
@@ -149,7 +163,7 @@ func buildMultipartBuffered(req *http.Request, f *FormData) error {
 
 		func() {
 			defer r.Close()
-			part, err := writer.CreateFormFile(field, file.Name())
+			part, err := createFormFile(writer, field, file)
 			if err != nil {
 				return
 			}
@@ -208,7 +222,7 @@ func buildMultipartStream(req *http.Request, f *FormData) error {
 			func() {
 				defer r.Close()
 
-				part, err := writer.CreateFormFile(field, file.Name())
+				part, err := createFormFile(writer, field, file)
 				if err != nil {
 					pw.CloseWithError(err)
 					return

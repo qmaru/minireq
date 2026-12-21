@@ -219,6 +219,42 @@ func TestPostData(t *testing.T) {
 	}
 }
 
+func TestPostFileContentType(t *testing.T) {
+	client := NewClient()
+
+	for _, mode := range []MultipartMode{Buffered, Streaming} {
+		client.SetMultipartMode(mode)
+
+		data := FormData{
+			Files: map[string]File{
+				"typed":   &MemoryFile{Filename: "a.png", Reader: strings.NewReader("hello"), MimeType: "image/png"},
+				"default": &MemoryFile{Filename: "b.bin", Reader: strings.NewReader("hello")},
+			},
+		}
+
+		res, err := client.Post(HTTPBIN+"/post", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		j, err := res.RawJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		files := j.(map[string]any)["files"].(map[string]any)
+		typed := files["typed"].(map[string]any)["headers"].(map[string]any)["Content-Type"]
+		def := files["default"].(map[string]any)["headers"].(map[string]any)["Content-Type"]
+
+		if typed != "image/png" {
+			t.Errorf("mode %v: typed part Content-Type = %v, want image/png", mode, typed)
+		}
+		if def != "application/octet-stream" {
+			t.Errorf("mode %v: default part Content-Type = %v, want application/octet-stream", mode, def)
+		}
+	}
+}
+
 func TestPostJSON(t *testing.T) {
 	client := NewClient()
 	data := JSONMap{"foo": "bar"}

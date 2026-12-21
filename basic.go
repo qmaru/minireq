@@ -64,9 +64,15 @@ func (f DiskFile) Open() (io.ReadCloser, error) {
 	return os.Open(string(f))
 }
 
+// ContentTyper is optionally implemented by File to set the Content-Type of its multipart part.
+type ContentTyper interface {
+	ContentType() string
+}
+
 type MemoryFile struct {
 	Filename string
 	Reader   io.Reader
+	MimeType string
 }
 
 func (f *MemoryFile) Name() string {
@@ -75,6 +81,10 @@ func (f *MemoryFile) Name() string {
 
 func (f *MemoryFile) Open() (io.ReadCloser, error) {
 	return io.NopCloser(f.Reader), nil
+}
+
+func (f *MemoryFile) ContentType() string {
+	return f.MimeType
 }
 
 type FormData struct {
